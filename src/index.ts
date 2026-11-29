@@ -177,8 +177,30 @@ export function createSkystatsClient({ baseUrl, timeoutMs = 5000, getToken, getH
       checkout: (tier: 'pro' | 'max', interval: 'month' | 'year' = 'month', creator?: string) =>
         unwrap(() => raw.POST('/v1/billing/checkout', { body: { tier, interval, ...(creator ? { creator } : {}) } })),
       portal: () => unwrap(() => raw.POST('/v1/billing/portal')),
-      gift: (tier: 'pro' | 'max') => unwrap(() => raw.POST('/v1/billing/gift', { body: { tier } })),
+      /** 1, 3 or 12 months; `to` (a Minecraft name) also gets the code if they're on SkyStats */
+      gift: (tier: 'pro' | 'max', months: 1 | 3 | 12 = 1, to?: string) =>
+        unwrap(() => raw.POST('/v1/billing/gift', { body: { tier, months, ...(to ? { to } : {}) } })),
+      guildUnlock: (guildId: string) => unwrap(() => raw.POST('/v1/billing/guild-unlock', { body: { guildId } })),
       redeem: (code: string) => unwrap(() => raw.POST('/v1/billing/redeem', { body: { code } })),
+    },
+
+    /** Private friend groups with a shared leaderboard */
+    groups: {
+      list: () => unwrap(() => raw.GET('/v1/groups')),
+      create: (name: string) => unwrap(() => raw.POST('/v1/groups', { body: { name } })),
+      join: (code: string) => unwrap(() => raw.POST('/v1/groups/join', { body: { code } })),
+      update: (id: string, body: { name?: string; resetInvite?: boolean }) => unwrap(() => raw.PATCH('/v1/groups/{id}', { params: { path: { id } }, body })),
+      remove: (id: string) => unwrap(() => raw.DELETE('/v1/groups/{id}', { params: { path: { id } } })),
+      leave: (id: string) => unwrap(() => raw.DELETE('/v1/groups/{id}/members/me', { params: { path: { id } } })),
+      leaderboard: (id: string, board: 'today' | 'week' | 'networth' = 'today') =>
+        unwrap(() => raw.GET('/v1/groups/{id}/leaderboard', { params: { path: { id }, query: { board } } })),
+      compare: (id: string, uuid: string, days: 7 | 30 | 365 = 7) =>
+        unwrap(() => raw.GET('/v1/groups/{id}/compare/{uuid}', { params: { path: { id, uuid }, query: { days } } })),
+    },
+
+    /** Your Hypixel guild's dashboard */
+    guild: {
+      mine: (days: 7 | 30 | 365 = 7) => unwrap(() => raw.GET('/v1/me/guild', { params: { query: { days } } })),
     },
 
     announcements: () => unwrap(() => raw.GET('/v1/announcements')),
@@ -249,7 +271,8 @@ export function createSkystatsClient({ baseUrl, timeoutMs = 5000, getToken, getH
       /** Browser: navigate (not fetch) here to sign in or link */
       startUrl: (mode: 'login' | 'link') => `${baseUrl.replace(/\/$/, '')}/v1/auth/discord/start?mode=${mode}`,
       status: () => unwrap(() => raw.GET('/v1/me/discord')),
-      unlink: () => unwrap(() => raw.DELETE('/v1/me/discord')),
+      /** all: disconnect Discord from every Minecraft account on it */
+      unlink: (all = false) => unwrap(() => raw.DELETE('/v1/me/discord', { params: { query: { all: all ? 'true' : 'false' } } })),
       accounts: () => unwrap(() => raw.GET('/v1/me/accounts')),
       switchTo: (uuid: string) => unwrap(() => raw.POST('/v1/me/switch', { body: { uuid } })),
       /** Signed up with Discord, Minecraft not paired yet (401 when there's no sign-up) */

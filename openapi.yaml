@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SkyStats API
-  version: 0.11.0
+  version: 0.12.0
   description: |
     Public API for skystats.cc. Hypixel SkyBlock bazaar and status data.
 
@@ -54,6 +54,10 @@ tags:
     description: Public API keys, webhooks, feature flags, live data, batch requests and gifts
   - name: staff
     description: Staff panel (players with the SkyStats staff role in Discord). Every call is audit-logged.
+  - name: groups
+    description: Private friend groups with a shared leaderboard (free). Members show numbers only if they turned on leaderboards
+  - name: guild
+    description: Your Hypixel guild's dashboard, unlocked by the Guild Master's Max or a one-off lifetime unlock
   - name: bot
     description: Used by the SkyStats Discord bot on the internal network only (never through Cloudflare)
 
@@ -676,8 +680,10 @@ paths:
     delete:
       tags: [discord]
       operationId: unlinkMyDiscord
-      summary: Unlink Discord from this account
+      summary: Unlink Discord from this account, or with all=true from every Minecraft account on it
       security: [{ webSession: [] }]
+      parameters:
+        - { name: all, in: query, schema: { type: string, enum: ['true', 'false'], default: 'false' } }
       responses:
         '204': { description: Unlinked }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -2248,7 +2254,8 @@ paths:
     post:
       tags: [billing]
       operationId: giftCheckout
-      summary: Buy one month of Pro or Max as a gift. The code arrives in your SkyStats inbox.
+      summary: Buy 1, 3 or 12 months of Pro or Max as a gift (never renews). The code arrives in your SkyStats inbox.
+      description: With `to`, the code is also sent to that player if they are on SkyStats. The response is the same either way, so it never reveals who is.
       security: [{ webSession: [] }]
       requestBody:
         required: true
@@ -2259,6 +2266,8 @@ paths:
               required: [tier]
               properties:
                 tier: { type: string, enum: [pro, max] }
+                months: { type: integer, enum: [1, 3, 12], default: 1 }
+                to: { type: string, pattern: '^[A-Za-z0-9_]{1,16}$', description: 'Minecraft name of the person the gift is for' }
       responses:
         '200':
           description: Stripe Checkout URL
@@ -2724,6 +2733,224 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /v1/groups:
+    get:
+      tags: [groups]
+      operationId: listGroups
+      summary: Groups you are in
+      security: [{ webSession: [] }, { botKey: [] }]
+      responses:
+        '200':
+          description: Your groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups: { type: array, items: { $ref: '#/components/schemas/Group' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [groups]
+      operationId: createGroup
+      summary: Make a group (you own up to 10, and can be in up to 25)
+      security: [{ webSession: [] }, { botKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        '201':
+          description: The new group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/groups/join:
+    post:
+      tags: [groups]
+      operationId: joinGroup
+      summary: Join with the code from an invite link (/groups?join=CODE). Joining shares your board numbers with members, if leaderboards are on.
+      security: [{ webSession: [] }, { botKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code: { type: string, pattern: '^[A-Za-z0-9_-]{8,32}$' }
+      responses:
+        '200':
+          description: The group; joined is false when you were already in it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, joined]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  joined: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/groups/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [groups]
+      operationId: updateGroup
+      summary: Rename the group or replace its invite link (owner only)
+      security: [{ webSession: [] }, { botKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 40 }
+                resetInvite: { type: boolean }
+      responses:
+        '200':
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [groups]
+      operationId: deleteGroup
+      summary: Delete the group (owner only)
+      security: [{ webSession: [] }, { botKey: [] }]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/groups/{id}/members/me:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [groups]
+      operationId: leaveGroup
+      summary: Leave. An owner leaving hands the group to the longest-standing member; the last one out deletes it.
+      security: [{ webSession: [] }, { botKey: [] }]
+      responses:
+        '204': { description: Left }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/groups/{id}/leaderboard:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [groups]
+      operationId: getGroupLeaderboard
+      summary: Coins earned today or this week, or net worth (net worth also needs the member's bank visible)
+      security: [{ webSession: [] }, { botKey: [] }]
+      parameters:
+        - { name: board, in: query, schema: { type: string, enum: [today, week, networth], default: today } }
+      responses:
+        '200':
+          description: Every member; value is null for members who don't share
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [board, rows]
+                properties:
+                  board: { type: string, enum: [today, week, networth] }
+                  rows: { type: array, items: { $ref: '#/components/schemas/BoardRow' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/groups/{id}/compare/{uuid}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: uuid, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f]{32}$' } }
+    get:
+      tags: [groups]
+      operationId: compareGroupMember
+      summary: Max. Your daily coins earned next to a member's (only members who share), within your history window
+      security: [{ webSession: [] }, { botKey: [] }]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [7, 30, 365], default: 7 } }
+      responses:
+        '200':
+          description: Two daily series
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, you, them]
+                properties:
+                  days: { type: integer }
+                  you: { $ref: '#/components/schemas/GainSeries' }
+                  them: { $ref: '#/components/schemas/GainSeries' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/me/guild:
+    get:
+      tags: [guild]
+      operationId: getMyGuild
+      summary: Your Hypixel guild's dashboard. Membership comes from one cached Hypixel lookup an hour; numbers only from members who opted in.
+      security: [{ webSession: [] }, { botKey: [] }]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [7, 30, 365], default: 7 } }
+      responses:
+        '200':
+          description: The guild. Locked guilds show name and size only (rows empty).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuildDashboard' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/billing/guild-unlock:
+    post:
+      tags: [billing, guild]
+      operationId: guildUnlockCheckout
+      summary: Stripe Checkout for the one-off lifetime guild unlock (£24.99), tied to the Hypixel guild id. Any member can buy it for their own guild.
+      security: [{ webSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [guildId]
+              additionalProperties: false
+              properties:
+                guildId: { type: string, pattern: '^[0-9a-f]{24}$' }
+      responses:
+        '200':
+          description: Stripe Checkout URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   securitySchemes:
     modToken:
@@ -2797,6 +3024,58 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    Group:
+      type: object
+      required: [id, name, members, owner, inviteUrl]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        members: { type: integer }
+        owner: { type: boolean }
+        inviteUrl: { type: string, format: uri }
+    BoardRow:
+      type: object
+      required: [uuid, username, value, method, isYou, tracked]
+      properties:
+        uuid: { type: string }
+        username: { type: string }
+        value: { type: [number, 'null'], description: "null when the member doesn't share" }
+        method: { type: [string, 'null'], description: 'Most-played activity, only with activity insights on' }
+        isYou: { type: boolean }
+        tracked: { type: boolean, description: "The member shares this board's number" }
+        role: { type: string, description: 'Guild rank (guild boards only)' }
+    GainSeries:
+      type: object
+      required: [uuid, username, points]
+      properties:
+        uuid: { type: string }
+        username: { type: [string, 'null'] }
+        points:
+          type: array
+          items:
+            type: object
+            required: [day, gain]
+            properties:
+              day: { type: string, format: date }
+              gain: { type: number }
+    GuildDashboard:
+      type: object
+      required: [id, tag, name, guildMaster, members, tracked, state, unlockedBy, youAreGuildMaster, inviteUrl, earned, topMethod, activeToday, rows]
+      properties:
+        id: { type: string }
+        tag: { type: [string, 'null'] }
+        name: { type: string }
+        guildMaster: { type: string }
+        members: { type: integer }
+        tracked: { type: integer, description: 'Members on SkyStats whose mod reported in the last 30 days' }
+        state: { type: string, enum: [max, lifetime, locked] }
+        unlockedBy: { type: [string, 'null'] }
+        youAreGuildMaster: { type: boolean }
+        inviteUrl: { type: [string, 'null'], format: uri }
+        earned: { type: [number, 'null'] }
+        topMethod: { type: [string, 'null'] }
+        activeToday: { type: integer }
+        rows: { type: array, items: { $ref: '#/components/schemas/BoardRow' } }
     Ok:
       type: object
       required: [ok]

@@ -543,7 +543,7 @@ export interface paths {
         get: operations["getMyDiscord"];
         put?: never;
         post?: never;
-        /** Unlink Discord from this account */
+        /** Unlink Discord from this account, or with all=true from every Minecraft account on it */
         delete: operations["unlinkMyDiscord"];
         options?: never;
         head?: never;
@@ -1969,7 +1969,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Buy one month of Pro or Max as a gift. The code arrives in your SkyStats inbox. */
+        /**
+         * Buy 1, 3 or 12 months of Pro or Max as a gift (never renews). The code arrives in your SkyStats inbox.
+         * @description With `to`, the code is also sent to that player if they are on SkyStats. The response is the same either way, so it never reveals who is.
+         */
         post: operations["giftCheckout"];
         delete?: never;
         options?: never;
@@ -2325,10 +2328,207 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Groups you are in */
+        get: operations["listGroups"];
+        put?: never;
+        /** Make a group (you own up to 10, and can be in up to 25) */
+        post: operations["createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join with the code from an invite link (/groups?join=CODE). Joining shares your board numbers with members, if leaderboards are on. */
+        post: operations["joinGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete the group (owner only) */
+        delete: operations["deleteGroup"];
+        options?: never;
+        head?: never;
+        /** Rename the group or replace its invite link (owner only) */
+        patch: operations["updateGroup"];
+        trace?: never;
+    };
+    "/v1/groups/{id}/members/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Leave. An owner leaving hands the group to the longest-standing member; the last one out deletes it. */
+        delete: operations["leaveGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Coins earned today or this week, or net worth (net worth also needs the member's bank visible) */
+        get: operations["getGroupLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/compare/{uuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        /** Max. Your daily coins earned next to a member's (only members who share), within your history window */
+        get: operations["compareGroupMember"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/guild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your Hypixel guild's dashboard. Membership comes from one cached Hypixel lookup an hour; numbers only from members who opted in. */
+        get: operations["getMyGuild"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/billing/guild-unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stripe Checkout for the one-off lifetime guild unlock (£24.99), tied to the Hypixel guild id. Any member can buy it for their own guild. */
+        post: operations["guildUnlockCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Group: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            members: number;
+            owner: boolean;
+            /** Format: uri */
+            inviteUrl: string;
+        };
+        BoardRow: {
+            uuid: string;
+            username: string;
+            /** @description null when the member doesn't share */
+            value: number | null;
+            /** @description Most-played activity, only with activity insights on */
+            method: string | null;
+            isYou: boolean;
+            /** @description The member shares this board's number */
+            tracked: boolean;
+            /** @description Guild rank (guild boards only) */
+            role?: string;
+        };
+        GainSeries: {
+            uuid: string;
+            username: string | null;
+            points: {
+                /** Format: date */
+                day: string;
+                gain: number;
+            }[];
+        };
+        GuildDashboard: {
+            id: string;
+            tag: string | null;
+            name: string;
+            guildMaster: string;
+            members: number;
+            /** @description Members on SkyStats whose mod reported in the last 30 days */
+            tracked: number;
+            /** @enum {string} */
+            state: "max" | "lifetime" | "locked";
+            unlockedBy: string | null;
+            youAreGuildMaster: boolean;
+            /** Format: uri */
+            inviteUrl: string | null;
+            earned: number | null;
+            topMethod: string | null;
+            activeToday: number;
+            rows: components["schemas"]["BoardRow"][];
+        };
         Ok: {
             ok: boolean;
         };
@@ -4028,7 +4228,9 @@ export interface operations {
     };
     unlinkMyDiscord: {
         parameters: {
-            query?: never;
+            query?: {
+                all?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6467,6 +6669,13 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     tier: "pro" | "max";
+                    /**
+                     * @default 1
+                     * @enum {integer}
+                     */
+                    months?: 1 | 3 | 12;
+                    /** @description Minecraft name of the person the gift is for */
+                    to?: string;
                 };
             };
         };
@@ -7094,6 +7303,288 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["Group"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new group */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    joinGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The group; joined is false when you were already in it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        joined: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    resetInvite?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    leaveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Left */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getGroupLeaderboard: {
+        parameters: {
+            query?: {
+                board?: "today" | "week" | "networth";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every member; value is null for members who don't share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        board: "today" | "week" | "networth";
+                        rows: components["schemas"]["BoardRow"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    compareGroupMember: {
+        parameters: {
+            query?: {
+                days?: 7 | 30 | 365;
+            };
+            header?: never;
+            path: {
+                id: string;
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Two daily series */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        days: number;
+                        you: components["schemas"]["GainSeries"];
+                        them: components["schemas"]["GainSeries"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyGuild: {
+        parameters: {
+            query?: {
+                days?: 7 | 30 | 365;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The guild. Locked guilds show name and size only (rows empty). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuildDashboard"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    guildUnlockCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    guildId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stripe Checkout URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
         };
     };
 }
