@@ -3273,6 +3273,8 @@ export interface components {
             description: string;
             /** Format: date-time */
             earnedAt: string | null;
+            /** @description Share of all SkyStats accounts that have earned it (0-100, two decimal places) */
+            earnedPercent: number;
         };
         Wrapped: {
             period: string;
