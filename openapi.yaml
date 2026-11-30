@@ -3868,12 +3868,13 @@ components:
 
     Achievement:
       type: object
-      required: [key, name, description, earnedAt]
+      required: [key, name, description, earnedAt, earnedPercent]
       properties:
         key: { type: string }
         name: { type: string }
         description: { type: string }
         earnedAt: { type: [string, 'null'], format: date-time }
+        earnedPercent: { type: number, minimum: 0, maximum: 100, description: 'Share of all SkyStats accounts that have earned it (0-100, two decimal places)' }
 
     Wrapped:
       type: object
